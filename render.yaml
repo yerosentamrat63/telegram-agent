@@ -1,0 +1,19 @@
+services:
+  - type: worker
+    name: telegram-agent
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python agent.py
+    envVars:
+      - key: API_ID
+        sync: false
+      - key: API_HASH
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: PHONE_NUMBER
+        sync: false
+      - key: BOT_TOKEN
+        sync: false
+      - key: YOUR_USER_ID
+        sync: false
