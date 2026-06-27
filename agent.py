@@ -1,12 +1,18 @@
+import os
 import asyncio
 from config import API_ID, API_HASH, PHONE_NUMBER, BOT_TOKEN
 from handlers import register_handlers, set_user_client
 from telethon import TelegramClient
+from telethon.sessions import StringSession
 from telegram import BotCommand
 from telegram.ext import ApplicationBuilder
 
-# Two separate clients
-user_client = TelegramClient('user_session', API_ID, API_HASH)
+# Use StringSession from env var (for hosting) or fall back to file-based session
+session_str = os.getenv('TELETHON_SESSION')
+if session_str:
+    user_client = TelegramClient(StringSession(session_str), API_ID, API_HASH)
+else:
+    user_client = TelegramClient('user_session', API_ID, API_HASH)
 
 async def main():
     # Start user client
@@ -25,9 +31,6 @@ async def main():
         BotCommand("start", "Show welcome menu"),
         BotCommand("help", "Show all commands"),
         BotCommand("summarize", "Summarize a chat"),
-        BotCommand("unread", "List unread chats"),
-        BotCommand("send", "Send a message"),
-        BotCommand("delete", "Delete messages in a chat"),
         BotCommand("clean_joined", "Remove joined Telegram dialogs"),
     ])
 
