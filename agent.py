@@ -1,11 +1,34 @@
 import os
 import asyncio
+from http.server import HTTPServer, BaseHTTPRequestHandler
+import threading
 from config import API_ID, API_HASH, PHONE_NUMBER, BOT_TOKEN
 from handlers import register_handlers, set_user_client
 from telethon import TelegramClient
 from telethon.sessions import StringSession
 from telegram import BotCommand
 from telegram.ext import ApplicationBuilder
+
+
+class HealthHandler(BaseHTTPRequestHandler):
+    """Minimal HTTP server so Render treats this as a web service (not worker)."""
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"OK")
+    def log_message(self, format, *args):
+        pass  # silence HTTP log spam
+
+
+def run_health_server():
+    port = int(os.getenv("PORT", 8080))
+    server = HTTPServer(("0.0.0.0", port), HealthHandler)
+    server.serve_forever()
+
+
+# Start health HTTP server in background thread (for Render web service keep-alive)
+http_thread = threading.Thread(target=run_health_server, daemon=True)
+http_thread.start()
 
 # Use StringSession from env var (for hosting) or fall back to file-based session
 session_str = os.getenv('TELETHON_SESSION')
