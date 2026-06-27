@@ -32,14 +32,16 @@ async def parse_intent(user_message):
     You are a Telegram assistant. Parse the user's message into a structured JSON command.
     
     Supported actions:
-    - summarize: summarize a chat (needs "target" chat name, optional "mode": "unread" or "last50")
+    - summarize: summarize a chat (needs "target" chat name, optional "mode": "unread" or "last50", optional "count" as integer for number of messages)
     - clean_joined: delete all "X joined Telegram" service messages
     - help: show available commands
 
     User message: "{user_message}"
     
     Respond ONLY with valid JSON, nothing else. Examples:
+    {{"action": "summarize", "target": "Codenight", "mode": "last50", "count": 100}}
     {{"action": "summarize", "target": "Codenight", "mode": "last50"}}
+    {{"action": "summarize", "target": "Codenight", "mode": "unread"}}
     {{"action": "clean_joined"}}
     {{"action": "help"}}
     """
@@ -72,6 +74,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "👋 Hey Yerosen! Your agent is online.\n\n"
         "Here's what I can do:\n\n"
         "📋 /summarize [chat] — summarize last 50 messages\n"
+        "📋 /summarize [chat] [count] — set how many messages (e.g. 10 for detailed, 200 for overview)\n"
         "🧹 /clean_joined — remove joined Telegram dialogs\n"
         "❓ /help — show this menu again\n\n"
         "💬 Or just type naturally — I understand plain English too!"
@@ -90,18 +93,35 @@ async def summarize_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     args = context.args
     if not args:
         await update.message.reply_text(
-            "⚠️ Please provide a chat name.\n"
-            "Example: /summarize Codenight"
+            "⚠️ Usage: /summarize [chat] or /summarize [chat] [count]\n"
+            "Examples:\n"
+            "/summarize Codenight — last 50 messages (default)\n"
+            "/summarize Codenight 200 — last 200 messages (concise overview)\n"
+            "/summarize Codenight 10 — last 10 messages (detailed)\n"
+            "/summarize unread Codenight — unread messages only"
         )
         return
-    if args[0].lower() == "unread" and len(args) > 1:
+
+    # Check for optional count as last argument
+    count = 50
+    if args[-1].isdigit():
+        count = int(args[-1])
+        args = args[:-1]
+    else:
+        count = 50
+
+    if args and args[0].lower() == "unread" and len(args) > 1:
         target = " ".join(args[1:])
         mode = "unread"
+    elif args:
+        target = " ".join(args)
+        mode = "last50"
     else:
         target = " ".join(args)
         mode = "last50"
-    await update.message.reply_text("⏳ Summarizing...")
-    result = await action_summarize(_user_client, target, mode)
+
+    await update.message.reply_text(f"⏳ Summarizing last {count if mode == 'last50' else 'unread'} messages...")
+    result = await action_summarize(_user_client, target, mode, limit=count)
     await send_chunks(context.bot, update.effective_chat.id, result)
 
 async def clean_joined_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -152,7 +172,8 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         print(f"DEBUG intent: {intent}")
 
         if action == "summarize":
-            result = await action_summarize(_user_client, intent.get("target"), intent.get("mode", "last50"))
+            count = intent.get("count", 50)
+            result = await action_summarize(_user_client, intent.get("target"), intent.get("mode", "last50"), limit=count)
             await send_chunks(context.bot, update.effective_chat.id, result)
 
         elif action == "clean_joined":

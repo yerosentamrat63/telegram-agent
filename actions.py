@@ -6,7 +6,7 @@ client = Groq(api_key=GROQ_API_KEY)
 
 _SUMMARY_MODEL = "llama-3.3-70b-versatile"
 
-async def action_summarize(user_client, target, mode="last50"):
+async def action_summarize(user_client, target, mode="last50", limit=50):
     entity = await find_entity(user_client, target)
     if not entity:
         return f"⚠️ Could not find chat: {target}"
@@ -25,7 +25,7 @@ async def action_summarize(user_client, target, mode="last50"):
                 messages.append(f"{msg.sender_id}: {msg.text}")
     else:
         messages = []
-        async for msg in user_client.iter_messages(entity, limit=50):
+        async for msg in user_client.iter_messages(entity, limit=limit):
             if msg.text:
                 messages.append(f"{msg.sender_id}: {msg.text}")
 
@@ -94,6 +94,7 @@ def action_help():
         "/start — show welcome menu\n"
         "/help — show this menu\n"
         "/summarize [chat] — summarize last 50 messages\n"
+        "/summarize [chat] [count] — summarize last N messages (e.g. 10 for detailed, 200 for overview)\n"
         "/summarize unread [chat] — summarize unread only\n"
         "/clean_joined — remove joined Telegram dialogs from interface\n\n"
         "💬 Or just type naturally — I understand plain English too!"
