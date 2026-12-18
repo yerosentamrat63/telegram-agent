@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
-import { ChatView } from "./components/ChatView";
-import { Drawer, DrawerTab } from "./components/Drawer";
+import { ChatHome } from "./components/ChatHome";
+import { Conversation } from "./components/Conversation";
+import { Drawer, NavTab } from "./components/Drawer";
+import { History } from "./components/History";
+import { NewSchedule } from "./components/NewSchedule";
+import type { SchedulePrefill } from "./components/NewSchedule";
+import { Schedules } from "./components/Schedules";
+import { Watchlist } from "./components/Watchlist";
 import {
   ChatMessage,
+  deleteThread,
   fetchMe,
   fetchThread,
   fetchThreads,
@@ -12,20 +19,44 @@ import {
 } from "./lib/api";
 import { getBrowserTimezone, initMiniApp } from "./lib/telegram";
 
+type Screen = "chat" | "history" | "schedules" | "newSchedule" | "watchlist";
+
+const DEFAULT_PREFILL: SchedulePrefill = {
+  name: "Morning Briefing",
+  time_hhmm: "09:00",
+  days_of_week: "daily",
+  prompt: "Summarize what I missed.",
+};
+
+const QUICK_SCHEDULE_PREFILL: SchedulePrefill = {
+  name: "Daily digest",
+  time_hhmm: "09:00",
+  days_of_week: "daily",
+  prompt: "Summarize what I missed.",
+};
+
+function titleFromPrompt(prompt: string): string {
+  const clean = prompt.replace(/\s+/g, " ").trim();
+  if (!clean) return "Daily digest";
+  if (/what did i miss/i.test(clean)) return "Daily digest";
+  return clean.length > 40 ? `${clean.slice(0, 38)}…` : clean;
+}
+
 export function App() {
+  const [screen, setScreen] = useState<Screen>("chat");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
   const [threads, setThreads] = useState<ThreadSummary[]>([]);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
-  const [activeTitle, setActiveTitle] = useState<string>("Summarizer");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [connected, setConnected] = useState<boolean | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
-
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<DrawerTab>("history");
 
   const [isStreaming, setIsStreaming] = useState(false);
   const [statusText, setStatusText] = useState<string | null>(null);
   const [activeTools, setActiveTools] = useState<ToolEvent[]>([]);
+  const [streamingText, setStreamingText] = useState("");
+
+  const [prefill, setPrefill] = useState<SchedulePrefill>(DEFAULT_PREFILL);
 
   const refreshThreads = useCallback(async () => {
     try {
@@ -36,41 +67,56 @@ export function App() {
   }, []);
 
   const openThread = useCallback(async (threadId: string) => {
-    const detail = await fetchThread(threadId);
-    setActiveThreadId(detail.id);
-    setActiveTitle(detail.title);
-    setMessages(detail.messages);
+    try {
+      const detail = await fetchThread(threadId);
+      setActiveThreadId(detail.id);
+      setMessages(detail.messages);
+      setScreen("chat");
+      setDrawerOpen(false);
+    } catch (err) {
+      console.error(err);
+    }
   }, []);
 
   useEffect(() => {
     const { initialThreadId } = initMiniApp();
     fetchMe()
       .then((info) => {
-        setConnected(info.connected);
-        setAuthError(null);
+        setAuthError(info.connected ? null : "Telegram user client is not connected yet");
         refreshThreads();
         if (initialThreadId) {
           openThread(initialThreadId).catch(console.error);
         }
       })
       .catch((err: Error) => {
-        setConnected(false);
         setAuthError(err.message);
       });
   }, [openThread, refreshThreads]);
 
-  const handleNewThread = () => {
+  const handleNewChat = () => {
     setActiveThreadId(null);
-    setActiveTitle("Summarizer");
     setMessages([]);
+    setStreamingText("");
+    setActiveTools([]);
+    setStatusText(null);
+    setIsStreaming(false);
+    setScreen("chat");
+    setDrawerOpen(false);
   };
 
   const handleSend = async (text: string) => {
-    const userMsg: ChatMessage = { id: `local-${Date.now()}`, role: "user", content: text };
+    const trimmed = text.trim();
+    if (!trimmed || isStreaming) return;
+
+    setScreen("chat");
+    setDrawerOpen(false);
+
+    const userMsg: ChatMessage = { id: `local-${Date.now()}`, role: "user", content: trimmed };
     setMessages((prev) => [...prev, userMsg]);
     setIsStreaming(true);
-    setStatusText("Connecting…");
+    setStatusText("Thinking");
     setActiveTools([]);
+    setStreamingText("");
 
     let streamedText = "";
     const streamMsgId = `stream-${Date.now()}`;
@@ -78,14 +124,13 @@ export function App() {
     try {
       await streamChat(
         {
-          message: text,
+          message: trimmed,
           threadId: activeThreadId,
           timezone: getBrowserTimezone(),
         },
         {
           onThread: (thread) => {
             setActiveThreadId(thread.id);
-            setActiveTitle(thread.title);
           },
           onStatus: (label) => setStatusText(label),
           onToolStart: (tool) => {
@@ -93,24 +138,25 @@ export function App() {
             setActiveTools((prev) => [...prev, { ...tool, running: true }]);
           },
           onToolDone: (tool) => {
-            setActiveTools((prev) =>
-              prev.map((t) =>
-                t.name === tool.name && t.running ? { ...tool, running: false } : t
-              )
-            );
+            setActiveTools((prev) => {
+              const reverseIndex = [...prev]
+                .reverse()
+                .findIndex((item) => item.running && item.name === tool.name);
+              if (reverseIndex === -1) {
+                return [...prev, { ...tool, running: false }];
+              }
+              const targetIndex = prev.length - 1 - reverseIndex;
+              return prev.map((item, index) =>
+                index === targetIndex
+                  ? { ...item, label: tool.label, summary: tool.summary, running: false }
+                  : item
+              );
+            });
           },
           onToken: (piece) => {
             streamedText += piece;
-            setStatusText("Writing response…");
-            setMessages((prev) => {
-              const existing = prev.find((m) => m.id === streamMsgId);
-              if (existing) {
-                return prev.map((m) =>
-                  m.id === streamMsgId ? { ...m, content: streamedText } : m
-                );
-              }
-              return [...prev, { id: streamMsgId, role: "assistant", content: streamedText }];
-            });
+            setStatusText("Writing summary");
+            setStreamingText(streamedText);
           },
           onDone: (payload) => {
             setMessages((prev) => {
@@ -120,105 +166,164 @@ export function App() {
                 content: payload.content,
                 tool_events: payload.tool_events,
               };
-              const exists = prev.some((m) => m.id === streamMsgId);
+              const exists = prev.some((message) => message.id === streamMsgId);
               return exists
-                ? prev.map((m) => (m.id === streamMsgId ? finalMsg : m))
+                ? prev.map((message) => (message.id === streamMsgId ? finalMsg : message))
                 : [...prev, finalMsg];
             });
             refreshThreads();
           },
-          onError: (msg) => {
+          onError: (message) => {
             setMessages((prev) => [
               ...prev,
-              { id: `err-${Date.now()}`, role: "assistant", content: `Error: ${msg}` },
+              { id: `err-${Date.now()}`, role: "assistant", content: `Error: ${message}` },
             ]);
           },
         }
       );
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Request failed";
+      const message = err instanceof Error ? err.message : "Request failed";
       setMessages((prev) => [
         ...prev,
-        { id: `err-${Date.now()}`, role: "assistant", content: `Error: ${msg}` },
+        { id: `err-${Date.now()}`, role: "assistant", content: `Error: ${message}` },
       ]);
     } finally {
       setIsStreaming(false);
       setStatusText(null);
       setActiveTools([]);
+      setStreamingText("");
     }
   };
 
-  return (
-    <div className="flex h-full flex-col bg-tg-bg text-tg-text">
-      <header className="flex items-center justify-between border-b border-white/10 bg-tg-secondary/80 px-3 py-2.5 backdrop-blur">
-        <div className="flex min-w-0 items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setDrawerTab("history");
-              setDrawerOpen(true);
-            }}
-            className="rounded-lg p-1.5 text-tg-text hover:bg-white/10"
-            aria-label="Open menu"
-          >
-            ☰
-          </button>
-          <div className="min-w-0">
-            <h1 className="truncate text-sm font-semibold">{activeTitle}</h1>
-            <div className="flex items-center gap-1.5 text-[10px] text-tg-hint">
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  connected ? "bg-emerald-400" : connected === false ? "bg-rose-400" : "bg-amber-400"
-                }`}
-              />
-              <span>{connected ? "Connected" : connected === false ? "Disconnected" : "Checking…"}</span>
-            </div>
-          </div>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setDrawerTab("schedules");
-              setDrawerOpen(true);
-            }}
-            className="rounded-lg bg-white/10 px-2.5 py-1 text-xs text-tg-text"
-          >
-            Schedules
-          </button>
-          <button
-            type="button"
-            onClick={handleNewThread}
-            className="rounded-lg bg-tg-accent px-2.5 py-1 text-xs text-tg-accentText"
-          >
-            + New
-          </button>
-        </div>
-      </header>
+  const handleClearAll = async () => {
+    await Promise.all(threads.map((thread) => deleteThread(thread.id).catch(() => undefined)));
+    await refreshThreads();
+    if (activeThreadId && threads.some((thread) => thread.id === activeThreadId)) {
+      setActiveThreadId(null);
+      setMessages([]);
+    }
+  };
 
+  const openNewSchedule = (next?: SchedulePrefill) => {
+    setPrefill(next ?? DEFAULT_PREFILL);
+    setScreen("newSchedule");
+    setDrawerOpen(false);
+  };
+
+  const handleScheduleDaily = () => {
+    const lastUser = [...messages].reverse().find((message) => message.role === "user");
+    const prompt = lastUser?.content.trim() || "Summarize what I missed.";
+    setPrefill({
+      name: titleFromPrompt(prompt),
+      time_hhmm: "09:00",
+      days_of_week: "daily",
+      prompt,
+    });
+    setScreen("newSchedule");
+  };
+
+  const handleRegenerate = () => {
+    const lastUser = [...messages].reverse().find((message) => message.role === "user");
+    if (lastUser) {
+      handleSend(lastUser.content);
+    }
+  };
+
+  const handleNavigate = (tab: NavTab) => {
+    setScreen(tab);
+    setDrawerOpen(false);
+  };
+
+  const activeNav: NavTab = screen === "newSchedule" ? "schedules" : screen;
+  const showConversation = messages.length > 0 || isStreaming;
+
+  return (
+    <div className="app-shell">
       {authError && (
-        <div className="border-b border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+        <div
+          style={{
+            margin: "12px 16px 0 16px",
+            padding: "10px 12px",
+            borderRadius: 14,
+            border: "1px solid rgba(240, 138, 122, 0.35)",
+            background: "rgba(240, 138, 122, 0.1)",
+            color: "var(--bad)",
+            fontSize: 12,
+            lineHeight: 1.4,
+          }}
+        >
           Backend check failed: {authError}
         </div>
       )}
 
-      <ChatView
-        messages={messages}
-        isStreaming={isStreaming}
-        statusText={statusText}
-        activeTools={activeTools}
-        onSend={handleSend}
-      />
+      {screen === "chat" &&
+        (showConversation ? (
+          <Conversation
+            messages={messages}
+            isStreaming={isStreaming}
+            statusText={statusText}
+            activeTools={activeTools}
+            streamingText={streamingText}
+            onSend={handleSend}
+            onNewChat={handleNewChat}
+            onOpenMenu={() => setDrawerOpen(true)}
+            onRegenerate={handleRegenerate}
+            onScheduleDaily={handleScheduleDaily}
+          />
+        ) : (
+          <ChatHome
+            onSend={handleSend}
+            onOpenNewSchedule={() => openNewSchedule(QUICK_SCHEDULE_PREFILL)}
+            onOpenMenu={() => setDrawerOpen(true)}
+            isStreaming={isStreaming}
+          />
+        ))}
+
+      {screen === "history" && (
+        <History
+          threads={threads}
+          onOpenMenu={() => setDrawerOpen(true)}
+          onOpenThread={(id) => {
+            openThread(id).catch(console.error);
+          }}
+          onClearAll={handleClearAll}
+        />
+      )}
+
+      {screen === "schedules" && (
+        <Schedules
+          onOpenMenu={() => setDrawerOpen(true)}
+          onOpenNew={openNewSchedule}
+          onOpenThread={(id) => {
+            openThread(id).catch(console.error);
+          }}
+        />
+      )}
+
+      {screen === "newSchedule" && (
+        <NewSchedule
+          initial={prefill}
+          onOpenMenu={() => setDrawerOpen(true)}
+          onCancel={() => setScreen("schedules")}
+          onSaved={() => {
+            setScreen("schedules");
+            setPrefill(DEFAULT_PREFILL);
+          }}
+        />
+      )}
+
+      {screen === "watchlist" && <Watchlist onOpenMenu={() => setDrawerOpen(true)} />}
 
       <Drawer
         open={drawerOpen}
-        initialTab={drawerTab}
+        active={activeNav}
         threads={threads}
-        activeThreadId={activeThreadId}
         onClose={() => setDrawerOpen(false)}
-        onSelectThread={(id) => openThread(id).catch(console.error)}
-        onNewThread={handleNewThread}
-        onThreadsChanged={refreshThreads}
+        onNavigate={handleNavigate}
+        onNewChat={handleNewChat}
+        onSelectThread={(id) => {
+          openThread(id).catch(console.error);
+        }}
       />
     </div>
   );
