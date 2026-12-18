@@ -1,44 +1,30 @@
-# Telegram Agent
+# Telegram Summarizer Mini App
 
-A personal Telegram AI agent that summarizes group chats and channels, powered by Groq LLMs. Runs as a single-user bot connected to your own Telegram account via Telethon.
+A personal, strictly read-only AI Telegram Mini App for summarizing chats/channels, extracting targeted info (links, internships, announcements), and running scheduled digests at custom times.
 
-## Features
+## Architecture
 
-- **`/summarize [chat]`** — Summarize the last 50 messages from any chat or channel
-- **`/summarize [chat] [count]`** — Control depth: 10 for detailed, 200 for concise overview
-- **`/summarize unread [chat]`** — Summarize only unread messages
-- **`/clean_joined`** — Remove joined-Telegram dialogs from your interface
-- **Natural language** — Type in plain English; the intent parser figures out what you want
+- **`frontend/` (Vercel)** — Vite + React + Tailwind chat-first Telegram Mini App with live SSE tool-status pills and a slide-over drawer for **History**, **Schedules**, and **Watchlist**.
+- **`backend/` (Always-on free VM/VPS or local)** — FastAPI + Telethon + Groq tool-calling agent + local SQLite + asyncio scheduler + Bot API DM push launcher.
 
-## Tech Stack
-
-- **Telethon** — User-client Telegram API (reads chats, channels, groups)
-- **python-telegram-bot** — Bot framework for command handling
-- **Groq** — Llama 3.3 70B for summarization, Llama 3.1 8B for intent parsing
-- **Render** — Free hosting (web service, spins down on inactivity)
+```text
+backend/app/
+├── main.py          FastAPI lifespan (Telethon, Bot launcher, APScheduler-style runner)
+├── auth.py          Telegram WebApp initData HMAC-SHA256 verification (YOUR_USER_ID only)
+├── agent.py         Groq tool-calling loop, SSE stream, transcript character budgeter
+├── tg_source.py     Strictly read-only Telethon layer (channels, groups, DMs, folders)
+├── throttle.py      Token-bucket rate limiter + global FloodWaitError pause
+├── db.py            Local SQLite store (threads, messages, watchlist, schedules)
+├── scheduler.py     Timezone-aware digest runner -> SQLite thread + Bot DM push
+├── bot_launcher.py  /start Mini App button + scheduled digest DM delivery
+└── routes/          /api/chat (SSE), /api/threads, /api/chats, /api/watchlist, /api/schedules
+```
 
 ## Setup
 
-### Prerequisites
+### 1. Environment Variables (`.env`)
 
-- Python 3.11+
-- Telegram API credentials from [my.telegram.org](https://my.telegram.org)
-- A Telegram bot token from [@BotFather](https://t.me/botfather)
-- A Groq API key from [console.groq.com](https://console.groq.com)
-
-### Installation
-
-```bash
-git clone https://github.com/yerosentamrat63/telegram-agent.git
-cd telegram-agent
-python -m venv .venv
-source .venv/bin/activate  # or .venv\Scripts\activate on Windows
-pip install -r requirements.txt
-```
-
-### Configuration
-
-Create a `.env` file:
+Required:
 
 ```env
 API_ID=your_api_id
@@ -49,43 +35,43 @@ BOT_TOKEN=your_bot_token
 YOUR_USER_ID=your_telegram_user_id
 ```
 
-### Running Locally
+Optional:
+
+```env
+TELETHON_SESSION=...            # StringSession for headless hosting
+MINI_APP_URL=https://...        # Vercel Mini App URL for /start & menu button
+ALLOWED_ORIGINS=https://...     # Comma-separated frontend origins
+DEFAULT_TIMEZONE=Africa/Addis_Ababa
+GROQ_MODEL=openai/gpt-oss-120b
+DEV_AUTH_BYPASS=true            # Local browser testing only (ignored when ENV=production)
+```
+
+### 2. Run Backend Locally
 
 ```bash
-python agent.py
+cd backend
+pip install -r requirements-dev.txt
+uvicorn app.main:app --reload --port 8080
 ```
 
-On first run, you'll be prompted for a Telegram OTP code sent to your phone.
+### 3. Run Frontend Locally
 
-## Deployment (Render)
-
-The project includes `render.yaml` for easy deployment as a Render web service (free tier).
-
-1. Push to a GitHub repository
-2. In Render dashboard, create a **Web Service** and connect your repo
-3. Set the **Start Command** to `python agent.py`
-4. Add all environment variables from `.env` plus a `TELETHON_SESSION`
-5. Deploy
-
-### Generating a Telethon Session String
-
-Render has no terminal for OTP entry, so generate a session string locally first:
-
-```python
-import asyncio
-from telethon import TelegramClient
-from telethon.sessions import StringSession
-from config import API_ID, API_HASH, PHONE_NUMBER
-
-async def main():
-    client = TelegramClient(StringSession(), API_ID, API_HASH)
-    await client.start(phone=PHONE_NUMBER)
-    print(client.session.save())
-    await client.disconnect()
-
-asyncio.run(main())
+```bash
+cd frontend
+npm install
+npm run dev
 ```
 
-Paste the output as the `TELETHON_SESSION` environment variable in Render.
+## Deployment
 
-Render's free web service spins down after 15 minutes of inactivity. To wake it up, visit your service's URL in a browser. The bot will come online within seconds.
+- **Frontend (`frontend/`)**: Import into Vercel (`Root Directory: frontend`), set `VITE_API_URL` to your backend HTTPS URL.
+- **Backend (`backend/`)**: Run via `docker build -t tg-summarizer ./backend` (mounting `/data` for SQLite) on an always-on free VM (e.g. Oracle Cloud Always Free / GCP `e2-micro`), fronted by HTTPS (Cloudflare Tunnel or Caddy), and set `MINI_APP_URL` to your Vercel URL.
+
+## Tests & Checks
+
+```bash
+cd backend
+pytest -q
+flake8 .
+mypy app
+```

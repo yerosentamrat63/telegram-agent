@@ -1,0 +1,18 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+/* Smooth mobile scrolling inside Mini App */
+* {
+  -webkit-tap-highlight-color: transparent;
+}

@@ -3,4 +3,12 @@
 *.session-journal
 __pycache__/
 .venv/
-actions.log
+*.log
+.mypy_cache/
+.pytest_cache/
+backend/data/
+frontend/node_modules/
+frontend/dist/
+node_modules/
+.neon
+node_modules/
