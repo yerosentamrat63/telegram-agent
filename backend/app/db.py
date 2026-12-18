@@ -45,6 +45,21 @@ class DatabaseProtocol(Protocol):
     ) -> dict[str, Any]: ...
 
     async def update_thread_title(self, thread_id: str, title: str) -> None: ...
+    async def get_thread_summary(self, thread_id: str) -> Optional[dict[str, Any]]: ...
+
+    async def set_thread_summary(
+        self, thread_id: str, summary: str, upto_message_id: int
+    ) -> None: ...
+
+    async def list_memories(
+        self, query: Optional[str] = None, limit: int = 50
+    ) -> list[dict[str, Any]]: ...
+
+    async def add_memory(
+        self, content: str, tags: Optional[list[str]] = None
+    ) -> dict[str, Any]: ...
+
+    async def delete_memory(self, memory_id: int) -> bool: ...
     async def list_watchlist(self) -> list[dict[str, Any]]: ...
     async def set_watchlist(self, items: list[dict[str, Any]]) -> list[dict[str, Any]]: ...
 
@@ -109,6 +124,21 @@ class Database:
                     created_at TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_messages_thread_id ON messages(thread_id, id);
+
+                CREATE TABLE IF NOT EXISTS thread_summaries (
+                    thread_id TEXT PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+                    summary TEXT NOT NULL,
+                    upto_message_id INTEGER NOT NULL DEFAULT 0,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS memories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    content TEXT NOT NULL,
+                    tags_json TEXT NOT NULL DEFAULT '[]',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
 
                 CREATE TABLE IF NOT EXISTS watchlist (
                     chat_id INTEGER PRIMARY KEY,
@@ -252,6 +282,104 @@ class Database:
 
     async def update_thread_title(self, thread_id: str, title: str) -> None:
         await self._run(self._update_thread_title_sync, thread_id, title)
+
+    # ── Thread summaries & memories ──────────────────────────────────
+    def _get_thread_summary_sync(self, thread_id: str) -> Optional[dict[str, Any]]:
+        row = self._conn.execute(
+            "SELECT thread_id, summary, upto_message_id, updated_at "
+            "FROM thread_summaries WHERE thread_id = ?",
+            (thread_id,),
+        ).fetchone()
+        return dict(row) if row else None
+
+    async def get_thread_summary(self, thread_id: str) -> Optional[dict[str, Any]]:
+        return await self._run(self._get_thread_summary_sync, thread_id)
+
+    def _set_thread_summary_sync(
+        self, thread_id: str, summary: str, upto_message_id: int
+    ) -> None:
+        now = _utc_now()
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO thread_summaries (thread_id, summary, upto_message_id, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(thread_id) DO UPDATE SET
+                    summary = excluded.summary,
+                    upto_message_id = excluded.upto_message_id,
+                    updated_at = excluded.updated_at
+                """,
+                (thread_id, summary, int(upto_message_id), now),
+            )
+            self._conn.execute("UPDATE threads SET updated_at = ? WHERE id = ?", (now, thread_id))
+
+    async def set_thread_summary(
+        self, thread_id: str, summary: str, upto_message_id: int
+    ) -> None:
+        await self._run(self._set_thread_summary_sync, thread_id, summary, upto_message_id)
+
+    def _row_to_memory(self, row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        item["tags"] = json.loads(item.pop("tags_json") or "[]")
+        return item
+
+    def _list_memories_sync(
+        self, query: Optional[str], limit: int
+    ) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 200))
+        if query and query.strip():
+            needle = f"%{query.strip()}%"
+            rows = self._conn.execute(
+                "SELECT id, content, tags_json, created_at, updated_at FROM memories "
+                "WHERE content LIKE ? OR tags_json LIKE ? "
+                "ORDER BY updated_at DESC, id DESC LIMIT ?",
+                (needle, needle, limit),
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT id, content, tags_json, created_at, updated_at FROM memories "
+                "ORDER BY updated_at DESC, id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [self._row_to_memory(row) for row in rows]
+
+    async def list_memories(
+        self, query: Optional[str] = None, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        return await self._run(self._list_memories_sync, query, limit)
+
+    def _add_memory_sync(
+        self, content: str, tags: Optional[list[str]]
+    ) -> dict[str, Any]:
+        now = _utc_now()
+        tags_json = json.dumps(tags or [])
+        with self._conn:
+            cur = self._conn.execute(
+                "INSERT INTO memories (content, tags_json, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?)",
+                (content, tags_json, now, now),
+            )
+            memory_id = int(cur.lastrowid or 0)
+        return {
+            "id": memory_id,
+            "content": content,
+            "tags": tags or [],
+            "created_at": now,
+            "updated_at": now,
+        }
+
+    async def add_memory(
+        self, content: str, tags: Optional[list[str]] = None
+    ) -> dict[str, Any]:
+        return await self._run(self._add_memory_sync, content, tags)
+
+    def _delete_memory_sync(self, memory_id: int) -> bool:
+        with self._conn:
+            cur = self._conn.execute("DELETE FROM memories WHERE id = ?", (int(memory_id),))
+        return cur.rowcount > 0
+
+    async def delete_memory(self, memory_id: int) -> bool:
+        return await self._run(self._delete_memory_sync, memory_id)
 
     # ── Watchlist ─────────────────────────────────────────────────────
     def _list_watchlist_sync(self) -> list[dict[str, Any]]:
@@ -453,6 +581,21 @@ class PostgresDatabase:
                 );
                 CREATE INDEX IF NOT EXISTS idx_messages_thread_id ON messages(thread_id, id);
 
+                CREATE TABLE IF NOT EXISTS thread_summaries (
+                    thread_id TEXT PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+                    summary TEXT NOT NULL,
+                    upto_message_id BIGINT NOT NULL DEFAULT 0,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS memories (
+                    id BIGSERIAL PRIMARY KEY,
+                    content TEXT NOT NULL,
+                    tags_json TEXT NOT NULL DEFAULT '[]',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
                 CREATE TABLE IF NOT EXISTS watchlist (
                     chat_id BIGINT PRIMARY KEY,
                     chat_title TEXT NOT NULL,
@@ -578,6 +721,86 @@ class PostgresDatabase:
     async def update_thread_title(self, thread_id: str, title: str) -> None:
         pool = self._require_pool()
         await pool.execute("UPDATE threads SET title = $1 WHERE id = $2", title, thread_id)
+
+    async def get_thread_summary(self, thread_id: str) -> Optional[dict[str, Any]]:
+        pool = self._require_pool()
+        row = await pool.fetchrow(
+            "SELECT thread_id, summary, upto_message_id, updated_at "
+            "FROM thread_summaries WHERE thread_id = $1",
+            thread_id,
+        )
+        return dict(row) if row else None
+
+    async def set_thread_summary(
+        self, thread_id: str, summary: str, upto_message_id: int
+    ) -> None:
+        now = _utc_now()
+        pool = self._require_pool()
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                await conn.execute(
+                    """
+                    INSERT INTO thread_summaries (thread_id, summary, upto_message_id, updated_at)
+                    VALUES ($1, $2, $3, $4)
+                    ON CONFLICT (thread_id) DO UPDATE SET
+                        summary = EXCLUDED.summary,
+                        upto_message_id = EXCLUDED.upto_message_id,
+                        updated_at = EXCLUDED.updated_at
+                    """,
+                    thread_id, summary, int(upto_message_id), now,
+                )
+                await conn.execute(
+                    "UPDATE threads SET updated_at = $1 WHERE id = $2", now, thread_id
+                )
+
+    def _row_to_memory(self, row: asyncpg.Record) -> dict[str, Any]:
+        item = dict(row)
+        item["tags"] = json.loads(item.pop("tags_json") or "[]")
+        return item
+
+    async def list_memories(
+        self, query: Optional[str] = None, limit: int = 50
+    ) -> list[dict[str, Any]]:
+        pool = self._require_pool()
+        limit = max(1, min(int(limit), 200))
+        if query and query.strip():
+            needle = f"%{query.strip()}%"
+            rows = await pool.fetch(
+                "SELECT id, content, tags_json, created_at, updated_at FROM memories "
+                "WHERE content ILIKE $1 OR tags_json ILIKE $1 "
+                "ORDER BY updated_at DESC, id DESC LIMIT $2",
+                needle, limit,
+            )
+        else:
+            rows = await pool.fetch(
+                "SELECT id, content, tags_json, created_at, updated_at FROM memories "
+                "ORDER BY updated_at DESC, id DESC LIMIT $1",
+                limit,
+            )
+        return [self._row_to_memory(row) for row in rows]
+
+    async def add_memory(
+        self, content: str, tags: Optional[list[str]] = None
+    ) -> dict[str, Any]:
+        now = _utc_now()
+        pool = self._require_pool()
+        row = await pool.fetchrow(
+            "INSERT INTO memories (content, tags_json, created_at, updated_at) "
+            "VALUES ($1, $2, $3, $4) RETURNING id",
+            content, json.dumps(tags or []), now, now,
+        )
+        return {
+            "id": int(row["id"]),
+            "content": content,
+            "tags": tags or [],
+            "created_at": now,
+            "updated_at": now,
+        }
+
+    async def delete_memory(self, memory_id: int) -> bool:
+        pool = self._require_pool()
+        status = await pool.execute("DELETE FROM memories WHERE id = $1", int(memory_id))
+        return status.endswith("1")
 
     async def list_watchlist(self) -> list[dict[str, Any]]:
         pool = self._require_pool()

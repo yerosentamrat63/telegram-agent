@@ -28,6 +28,44 @@ async def test_threads_and_messages_crud(tmp_path):
         db.close()
 
 
+async def test_thread_summary_and_memories(tmp_path):
+    db = Database(tmp_path / "app.db")
+    try:
+        thread = await db.create_thread(title="Long thread")
+        assert await db.get_thread_summary(thread["id"]) is None
+
+        await db.set_thread_summary(thread["id"], "Older context", 5)
+        stored = await db.get_thread_summary(thread["id"])
+        assert stored is not None
+        assert stored["summary"] == "Older context"
+        assert stored["upto_message_id"] == 5
+
+        await db.set_thread_summary(thread["id"], "Updated context", 9)
+        stored = await db.get_thread_summary(thread["id"])
+        assert stored is not None and stored["summary"] == "Updated context"
+        assert stored["upto_message_id"] == 9
+
+        first = await db.add_memory("Prefers concise summaries", tags=["preferences"])
+        second = await db.add_memory("Interested in AI internships", tags=["work"])
+        assert first["id"] != second["id"]
+        assert first["tags"] == ["preferences"]
+
+        all_items = await db.list_memories()
+        assert {item["content"] for item in all_items} == {
+            "Prefers concise summaries",
+            "Interested in AI internships",
+        }
+        filtered = await db.list_memories(query="internships")
+        assert [item["content"] for item in filtered] == ["Interested in AI internships"]
+
+        assert await db.delete_memory(first["id"]) is True
+        assert await db.delete_memory(first["id"]) is False
+        remaining = await db.list_memories()
+        assert [item["content"] for item in remaining] == ["Interested in AI internships"]
+    finally:
+        db.close()
+
+
 async def test_watchlist_crud(tmp_path):
     db = Database(tmp_path / "app.db")
     try:

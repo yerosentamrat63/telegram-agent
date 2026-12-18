@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from app.agent import run_agent_stream
+from app.agent import maybe_compact_thread, run_agent_stream
 from app.auth import require_owner
 from app.db import DatabaseProtocol
 
@@ -64,11 +64,18 @@ async def chat_stream(payload: ChatRequest, request: Request):
         raise HTTPException(status_code=503, detail="Telegram user client is not connected yet")
 
     history: list[dict[str, Any]] = []
+    summary = ""
     if payload.thread_id:
         thread = await db.get_thread(payload.thread_id)
         if thread is None:
             raise HTTPException(status_code=404, detail="Thread not found")
-        history = thread["messages"]
+        stored_summary = await db.get_thread_summary(thread["id"])
+        if stored_summary:
+            summary = str(stored_summary.get("summary") or "")
+            upto = int(stored_summary.get("upto_message_id") or 0)
+            history = [m for m in thread["messages"] if int(m["id"]) > upto]
+        else:
+            history = thread["messages"]
     else:
         thread = await db.create_thread(title=_derive_title(payload.message), source="chat")
 
@@ -87,12 +94,16 @@ async def chat_stream(payload: ChatRequest, request: Request):
                 history=history,
                 user_timezone=payload.timezone,
                 groq_client=groq_client,
+                summary=summary,
             ):
                 if event["event"] == "done":
                     content = event["data"]["content"]
                     tool_events = event["data"]["tool_events"]
                     saved = await db.add_message(
                         thread["id"], "assistant", content, tool_events=tool_events
+                    )
+                    asyncio.create_task(
+                        maybe_compact_thread(db, thread["id"], groq_client=groq_client)
                     )
                     yield _sse(
                         "done",
