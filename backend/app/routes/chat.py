@@ -1,5 +1,6 @@
 """Chat streaming (SSE) and local thread history endpoints."""
 
+import asyncio
 import json
 import logging
 from typing import Any, Optional
@@ -76,6 +77,8 @@ async def chat_stream(payload: ChatRequest, request: Request):
 
     async def event_generator():
         yield _sse("thread", {"thread": thread})
+        partial_tokens: list[str] = []
+        tool_events_done: list[dict[str, Any]] = []
         try:
             async for event in run_agent_stream(
                 user_client=user_client,
@@ -101,7 +104,23 @@ async def chat_stream(payload: ChatRequest, request: Request):
                         },
                     )
                 else:
+                    if event["event"] == "token":
+                        partial_tokens.append(str(event["data"].get("text", "")))
+                    elif event["event"] == "tool_done":
+                        tool_events_done.append(event["data"])
                     yield _sse(event["event"], event["data"])
+        except (asyncio.CancelledError, GeneratorExit):
+            content = "".join(partial_tokens).strip()
+            if content:
+                try:
+                    await asyncio.shield(
+                        db.add_message(
+                            thread["id"], "assistant", content, tool_events=tool_events_done
+                        )
+                    )
+                except Exception:
+                    logger.exception("Failed to save partial assistant message")
+            raise
         except Exception as exc:
             logger.exception("Error during chat SSE stream")
             yield _sse("error", {"message": str(exc)})

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type UIEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent, type UIEvent } from "react";
 import { createSchedule } from "../lib/api";
 import { getBrowserTimezone } from "../lib/telegram";
 import { CalendarIcon, CloseIcon, MenuIcon } from "./Icons";
@@ -70,12 +70,9 @@ export function NewSchedule({ initial, onOpenMenu, onCancel, onSaved }: NewSched
   const minutesRef = useRef<HTMLDivElement>(null);
   const timezone = getBrowserTimezone();
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      if (hoursRef.current) hoursRef.current.scrollTop = (hour12 - 1) * ITEM_HEIGHT;
-      if (minutesRef.current) minutesRef.current.scrollTop = minuteIndex * ITEM_HEIGHT;
-    }, 60);
-    return () => window.clearTimeout(timer);
+  useLayoutEffect(() => {
+    if (hoursRef.current) hoursRef.current.scrollTop = (hour12 - 1) * ITEM_HEIGHT;
+    if (minutesRef.current) minutesRef.current.scrollTop = minuteIndex * ITEM_HEIGHT;
   }, []);
 
   const hh = String(hour12).padStart(2, "0");

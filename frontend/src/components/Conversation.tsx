@@ -9,6 +9,7 @@ import {
   PlusIcon,
   RefreshIcon,
   SendIcon,
+  StopIcon,
 } from "./Icons";
 import { Orb } from "./Logo";
 
@@ -19,6 +20,7 @@ interface ConversationProps {
   activeTools: ToolEvent[];
   streamingText: string;
   onSend: (text: string) => void;
+  onStop: () => void;
   onNewChat: () => void;
   onOpenMenu: () => void;
   onRegenerate: () => void;
@@ -124,6 +126,7 @@ export function Conversation({
   activeTools,
   streamingText,
   onSend,
+  onStop,
   onNewChat,
   onOpenMenu,
   onRegenerate,
@@ -263,16 +266,27 @@ export function Conversation({
           className="input-pill"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask a follow-up…"
+          placeholder={isStreaming ? "Generating…" : "Ask a follow-up…"}
         />
-        <button
-          type="submit"
-          className="send-btn"
-          aria-label="Send"
-          disabled={isStreaming || !input.trim()}
-        >
-          <SendIcon size={22} />
-        </button>
+        {isStreaming ? (
+          <button
+            type="button"
+            className="send-btn stop-btn"
+            aria-label="Stop generating"
+            onClick={onStop}
+          >
+            <StopIcon size={20} />
+          </button>
+        ) : (
+          <button
+            type="submit"
+            className="send-btn"
+            aria-label="Send"
+            disabled={!input.trim()}
+          >
+            <SendIcon size={22} />
+          </button>
+        )}
       </form>
     </div>
   );

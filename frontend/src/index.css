@@ -234,6 +234,11 @@ a {
 .send-btn:disabled {
   opacity: 0.45;
 }
+.stop-btn {
+  background: var(--card2);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
 
 .quick-card {
   display: flex;
@@ -417,14 +422,12 @@ a {
   border-radius: 50%;
   flex: none;
   position: relative;
-  animation: pulse 2s ease-in-out infinite;
 }
 .orb-spin {
   position: absolute;
   inset: 0;
   border-radius: 50%;
   background: conic-gradient(from 0deg, #8fbba6, #4c7a66, #ddeee3, #8fbba6);
-  animation: spin 3.5s linear infinite;
 }
 .orb-hole {
   position: absolute;
@@ -442,13 +445,7 @@ a {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   white-space: nowrap;
-  background: linear-gradient(90deg, #8fbba6 35%, #ddeee3 50%, #8fbba6 65%);
-  background-size: 200% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-  animation: shimmer 1.6s linear infinite;
+  color: var(--mut);
 }
 .stream-dots {
   display: inline-flex;
@@ -860,28 +857,9 @@ a {
     transform: scale(0.6);
   }
 }
-@keyframes pulse {
-  0%,
-  100% {
-    transform: scale(1);
-    box-shadow: 0 0 0 0 rgba(143, 187, 166, 0.35);
-  }
-  50% {
-    transform: scale(1.1);
-    box-shadow: 0 0 0 9px rgba(143, 187, 166, 0);
-  }
-}
 @keyframes spin {
   to {
     transform: rotate(360deg);
-  }
-}
-@keyframes shimmer {
-  from {
-    background-position: 200% 0;
-  }
-  to {
-    background-position: -200% 0;
   }
 }
 @keyframes wave {
@@ -918,10 +896,5 @@ a {
   * {
     animation: none !important;
     transition: none !important;
-  }
-  .stream-label {
-    background: none;
-    -webkit-text-fill-color: var(--mut);
-    color: var(--mut);
   }
 }

@@ -151,6 +151,20 @@ export function PlayIcon(props: IconProps) {
   );
 }
 
+export function StopIcon(props: IconProps) {
+  return (
+    <svg
+      width={props.size ?? 20}
+      height={props.size ?? 20}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <rect x="6.5" y="6.5" width="11" height="11" rx="2.5" />
+    </svg>
+  );
+}
+
 export function CheckIcon(props: IconProps) {
   return (
     <Svg {...props} strokeWidth={props.strokeWidth ?? 2.4}>

@@ -181,7 +181,12 @@ export interface StreamHandlers {
 }
 
 export async function streamChat(
-  params: { message: string; threadId: string | null; timezone: string },
+  params: {
+    message: string;
+    threadId: string | null;
+    timezone: string;
+    signal?: AbortSignal;
+  },
   handlers: StreamHandlers
 ): Promise<void> {
   const res = await fetch(`${API_BASE}/api/chat`, {
@@ -192,6 +197,7 @@ export async function streamChat(
       thread_id: params.threadId,
       timezone: params.timezone,
     }),
+    signal: params.signal,
   });
 
   if (!res.ok || !res.body) {

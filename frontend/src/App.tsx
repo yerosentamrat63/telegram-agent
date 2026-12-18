@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatHome } from "./components/ChatHome";
 import { Conversation } from "./components/Conversation";
 import { Drawer, NavTab } from "./components/Drawer";
@@ -58,6 +58,19 @@ export function App() {
 
   const [prefill, setPrefill] = useState<SchedulePrefill>(DEFAULT_PREFILL);
 
+  const abortRef = useRef<AbortController | null>(null);
+  const streamSeqRef = useRef(0);
+
+  const cancelActiveStream = useCallback(() => {
+    streamSeqRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setIsStreaming(false);
+    setStatusText(null);
+    setActiveTools([]);
+    setStreamingText("");
+  }, []);
+
   const refreshThreads = useCallback(async () => {
     try {
       setThreads(await fetchThreads());
@@ -66,17 +79,21 @@ export function App() {
     }
   }, []);
 
-  const openThread = useCallback(async (threadId: string) => {
-    try {
-      const detail = await fetchThread(threadId);
-      setActiveThreadId(detail.id);
-      setMessages(detail.messages);
-      setScreen("chat");
-      setDrawerOpen(false);
-    } catch (err) {
-      console.error(err);
-    }
-  }, []);
+  const openThread = useCallback(
+    async (threadId: string) => {
+      cancelActiveStream();
+      try {
+        const detail = await fetchThread(threadId);
+        setActiveThreadId(detail.id);
+        setMessages(detail.messages);
+        setScreen("chat");
+        setDrawerOpen(false);
+      } catch (err) {
+        console.error(err);
+      }
+    },
+    [cancelActiveStream]
+  );
 
   useEffect(() => {
     const { initialThreadId } = initMiniApp();
@@ -94,14 +111,15 @@ export function App() {
   }, [openThread, refreshThreads]);
 
   const handleNewChat = () => {
+    cancelActiveStream();
     setActiveThreadId(null);
     setMessages([]);
-    setStreamingText("");
-    setActiveTools([]);
-    setStatusText(null);
-    setIsStreaming(false);
     setScreen("chat");
     setDrawerOpen(false);
+  };
+
+  const handleStop = () => {
+    abortRef.current?.abort();
   };
 
   const handleSend = async (text: string) => {
@@ -120,6 +138,10 @@ export function App() {
 
     let streamedText = "";
     const streamMsgId = `stream-${Date.now()}`;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const seq = ++streamSeqRef.current;
+    const isCurrent = () => streamSeqRef.current === seq;
 
     try {
       await streamChat(
@@ -127,17 +149,22 @@ export function App() {
           message: trimmed,
           threadId: activeThreadId,
           timezone: getBrowserTimezone(),
+          signal: controller.signal,
         },
         {
           onThread: (thread) => {
-            setActiveThreadId(thread.id);
+            if (isCurrent()) setActiveThreadId(thread.id);
           },
-          onStatus: (label) => setStatusText(label),
+          onStatus: (label) => {
+            if (isCurrent()) setStatusText(label);
+          },
           onToolStart: (tool) => {
+            if (!isCurrent()) return;
             setStatusText(tool.label);
             setActiveTools((prev) => [...prev, { ...tool, running: true }]);
           },
           onToolDone: (tool) => {
+            if (!isCurrent()) return;
             setActiveTools((prev) => {
               const reverseIndex = [...prev]
                 .reverse()
@@ -154,11 +181,13 @@ export function App() {
             });
           },
           onToken: (piece) => {
+            if (!isCurrent()) return;
             streamedText += piece;
             setStatusText("Writing summary");
             setStreamingText(streamedText);
           },
           onDone: (payload) => {
+            if (!isCurrent()) return;
             setMessages((prev) => {
               const finalMsg: ChatMessage = {
                 id: streamMsgId,
@@ -174,6 +203,7 @@ export function App() {
             refreshThreads();
           },
           onError: (message) => {
+            if (!isCurrent()) return;
             setMessages((prev) => [
               ...prev,
               { id: `err-${Date.now()}`, role: "assistant", content: `Error: ${message}` },
@@ -182,20 +212,42 @@ export function App() {
         }
       );
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Request failed";
-      setMessages((prev) => [
-        ...prev,
-        { id: `err-${Date.now()}`, role: "assistant", content: `Error: ${message}` },
-      ]);
+      const errName =
+        typeof err === "object" && err !== null && "name" in err
+          ? String((err as { name?: string }).name)
+          : "";
+      if (errName === "AbortError") {
+        if (isCurrent() && streamedText.trim()) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: streamMsgId,
+              role: "assistant",
+              content: streamedText.trim(),
+            },
+          ]);
+          refreshThreads();
+        }
+      } else if (isCurrent()) {
+        const message = err instanceof Error ? err.message : "Request failed";
+        setMessages((prev) => [
+          ...prev,
+          { id: `err-${Date.now()}`, role: "assistant", content: `Error: ${message}` },
+        ]);
+      }
     } finally {
-      setIsStreaming(false);
-      setStatusText(null);
-      setActiveTools([]);
-      setStreamingText("");
+      if (abortRef.current === controller) abortRef.current = null;
+      if (isCurrent()) {
+        setIsStreaming(false);
+        setStatusText(null);
+        setActiveTools([]);
+        setStreamingText("");
+      }
     }
   };
 
   const handleClearAll = async () => {
+    cancelActiveStream();
     await Promise.all(threads.map((thread) => deleteThread(thread.id).catch(() => undefined)));
     await refreshThreads();
     if (activeThreadId && threads.some((thread) => thread.id === activeThreadId)) {
@@ -265,6 +317,7 @@ export function App() {
             activeTools={activeTools}
             streamingText={streamingText}
             onSend={handleSend}
+            onStop={handleStop}
             onNewChat={handleNewChat}
             onOpenMenu={() => setDrawerOpen(true)}
             onRegenerate={handleRegenerate}
