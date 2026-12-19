@@ -65,17 +65,7 @@ export function ChatHome({ onSend, onOpenNewSchedule, onOpenMenu, isStreaming }:
       </div>
 
       <div className="scroll-area" style={{ padding: "0 20px" }}>
-        <div
-          style={{
-            minHeight: "100%",
-            boxSizing: "border-box",
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "center",
-            gap: 24,
-            padding: "16px 0",
-          }}
-        >
+        <div className="home-content">
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <RingLogo size={44} hole="#0F1B16" />
             <h2
@@ -112,10 +102,7 @@ export function ChatHome({ onSend, onOpenNewSchedule, onOpenMenu, isStreaming }:
         </div>
       </div>
 
-      <form
-        onSubmit={submit}
-        style={{ display: "flex", alignItems: "center", gap: 8, margin: "18px 16px calc(24px + env(safe-area-inset-bottom, 0px)) 16px" }}
-      >
+      <form onSubmit={submit} className="home-composer">
         <label htmlFor="home-ask" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
           Ask
         </label>

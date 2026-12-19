@@ -92,10 +92,7 @@ export function History({ threads, onOpenMenu, onOpenThread, onClearAll }: Histo
         </button>
       </div>
 
-      <div
-        className="scroll-area no-scrollbar"
-        style={{ display: "flex", flexDirection: "column", gap: 10, padding: "14px 20px 24px 20px" }}
-      >
+      <div className="scroll-area no-scrollbar hist-list">
         {threads.length === 0 ? (
           <p
             style={{

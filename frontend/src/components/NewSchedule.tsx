@@ -65,15 +65,17 @@ export function NewSchedule({ initial, onOpenMenu, onCancel, onSaved }: NewSched
   const [prompt, setPrompt] = useState(initial.prompt);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [timeOpen, setTimeOpen] = useState(false);
 
   const hoursRef = useRef<HTMLDivElement>(null);
   const minutesRef = useRef<HTMLDivElement>(null);
   const timezone = getBrowserTimezone();
 
   useLayoutEffect(() => {
+    if (!timeOpen) return;
     if (hoursRef.current) hoursRef.current.scrollTop = (hour12 - 1) * ITEM_HEIGHT;
     if (minutesRef.current) minutesRef.current.scrollTop = minuteIndex * ITEM_HEIGHT;
-  }, []);
+  }, [timeOpen]);
 
   const hh = String(hour12).padStart(2, "0");
   const mm = String(minuteIndex * 5).padStart(2, "0");
@@ -179,205 +181,221 @@ export function NewSchedule({ initial, onOpenMenu, onCancel, onSaved }: NewSched
         </button>
       </div>
 
-      <div className="scroll-area no-scrollbar" style={{ padding: "20px 20px 0 20px" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 14, paddingBottom: 16 }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <label htmlFor="schedule-name" className="eyebrow">
-              Name
-            </label>
-            <input
-              id="schedule-name"
-              type="text"
-              className="input-box"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Morning Briefing"
-            />
+      <div className="scroll-area no-scrollbar new-form-scroll">
+        <div className="new-form-grid">
+          <div className="new-form-col">
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <label htmlFor="schedule-name" className="eyebrow">
+                Name
+              </label>
+              <input
+                id="schedule-name"
+                type="text"
+                className="input-box"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Morning Briefing"
+              />
+            </div>
+
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <span className="eyebrow">Time</span>
+              <div className="time-card">
+                <div className="time-head">
+                  <div className="time-display">
+                    {hh}
+                    <span style={{ color: "var(--mut)" }}>:</span>
+                    {mm}
+                    <span className="time-period">{pm ? "PM" : "AM"}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="time-toggle"
+                    onClick={() => setTimeOpen((open) => !open)}
+                    aria-expanded={timeOpen}
+                    aria-controls="schedule-time-picker"
+                  >
+                    {timeOpen ? "Done" : "Change time"}
+                  </button>
+                </div>
+
+                {timeOpen && (
+                  <div id="schedule-time-picker" className="time-picker">
+                    <div className="time-picker-head">
+                      <span className="eyebrow">Set time</span>
+                      <div className="ampm">
+                        <div
+                          className="ampm-thumb"
+                          style={{ transform: pm ? "translateX(58px)" : "translateX(0px)" }}
+                        />
+                        <button
+                          type="button"
+                          className="ampm-btn"
+                          onClick={() => setPm(false)}
+                          aria-label="AM"
+                          style={{ color: pm ? "#DDEEE3" : "#0F1B16" }}
+                        >
+                          AM
+                        </button>
+                        <button
+                          type="button"
+                          className="ampm-btn"
+                          onClick={() => setPm(true)}
+                          aria-label="PM"
+                          style={{ color: pm ? "#0F1B16" : "#DDEEE3" }}
+                        >
+                          PM
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        position: "relative",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        gap: 4,
+                        height: 132,
+                      }}
+                    >
+                      <div
+                        style={{
+                          position: "absolute",
+                          left: 0,
+                          right: 0,
+                          top: 44,
+                          height: 44,
+                          borderRadius: 14,
+                          background: "rgba(221, 238, 227, 0.1)",
+                          pointerEvents: "none",
+                        }}
+                      />
+                      <div
+                        ref={hoursRef}
+                        className="time-wheel"
+                        onScroll={onHourScroll}
+                        aria-label="Hour"
+                      >
+                        <div className="time-wheel-spacer" />
+                        {HOURS.map((hour, index) => (
+                          <div
+                            key={hour}
+                            className="time-wheel-item"
+                            onClick={() => scrollTo(hoursRef.current, index)}
+                          >
+                            {hour}
+                          </div>
+                        ))}
+                        <div className="time-wheel-spacer" />
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 30,
+                          fontWeight: 800,
+                          color: "var(--mut)",
+                          position: "relative",
+                          top: -2,
+                        }}
+                      >
+                        :
+                      </div>
+                      <div
+                        ref={minutesRef}
+                        className="time-wheel"
+                        onScroll={onMinuteScroll}
+                        aria-label="Minute"
+                      >
+                        <div className="time-wheel-spacer" />
+                        {MINUTES.map((minute, index) => (
+                          <div
+                            key={minute}
+                            className="time-wheel-item"
+                            onClick={() => scrollTo(minutesRef.current, index)}
+                          >
+                            {String(minute).padStart(2, "0")}
+                          </div>
+                        ))}
+                        <div className="time-wheel-spacer" />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <span className="eyebrow">Time</span>
-            <div className="time-card">
+          <div className="new-form-col">
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <div
-                  style={{
-                    fontSize: 46,
-                    fontWeight: 800,
-                    letterSpacing: "-0.05em",
-                    lineHeight: 1,
-                  }}
-                >
-                  {hh}
-                  <span style={{ color: "var(--mut)" }}>:</span>
-                  {mm}
-                </div>
-                <div className="ampm">
-                  <div
-                    className="ampm-thumb"
-                    style={{ transform: pm ? "translateX(58px)" : "translateX(0px)" }}
-                  />
+                <span className="eyebrow">Repeat</span>
+                <span className="mono" style={{ fontSize: 10, color: "var(--mut)" }}>
+                  {timezone}
+                </span>
+              </div>
+              <div className="segment">
+                {(
+                  [
+                    ["daily", "Daily"],
+                    ["weekdays", "Weekdays"],
+                    ["weekly", "Weekly"],
+                  ] as [RepeatMode, string][]
+                ).map(([mode, label]) => (
                   <button
+                    key={mode}
                     type="button"
-                    className="ampm-btn"
-                    onClick={() => setPm(false)}
-                    aria-label="AM"
-                    style={{ color: pm ? "#DDEEE3" : "#0F1B16" }}
+                    className={`segment-btn${repeatMode === mode ? " on" : ""}`}
+                    onClick={() => setRepeatMode(mode)}
                   >
-                    AM
+                    {label}
                   </button>
-                  <button
-                    type="button"
-                    className="ampm-btn"
-                    onClick={() => setPm(true)}
-                    aria-label="PM"
-                    style={{ color: pm ? "#0F1B16" : "#DDEEE3" }}
-                  >
-                    PM
-                  </button>
-                </div>
+                ))}
               </div>
+              {repeatMode === "weekly" && (
+                <div style={{ display: "flex", gap: 6 }}>
+                  {WEEKDAYS.map((day) => {
+                    const selected = (days.length ? days : [todayWeekday()]).includes(day);
+                    return (
+                      <button
+                        key={day}
+                        type="button"
+                        className={`day-chip${selected ? " on" : ""}`}
+                        onClick={() => toggleDay(day)}
+                        aria-label={day}
+                        aria-pressed={selected}
+                      >
+                        {day.slice(0, 2).toUpperCase()}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
-              <div
-                style={{
-                  position: "relative",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: 4,
-                  height: 132,
-                }}
-              >
-                <div
-                  style={{
-                    position: "absolute",
-                    left: 0,
-                    right: 0,
-                    top: 44,
-                    height: 44,
-                    borderRadius: 14,
-                    background: "rgba(221, 238, 227, 0.1)",
-                    pointerEvents: "none",
-                  }}
-                />
-                <div
-                  ref={hoursRef}
-                  className="time-wheel"
-                  onScroll={onHourScroll}
-                  aria-label="Hour"
-                >
-                  <div className="time-wheel-spacer" />
-                  {HOURS.map((hour, index) => (
-                    <div
-                      key={hour}
-                      className="time-wheel-item"
-                      onClick={() => scrollTo(hoursRef.current, index)}
-                    >
-                      {hour}
-                    </div>
-                  ))}
-                  <div className="time-wheel-spacer" />
-                </div>
-                <div
-                  style={{
-                    fontSize: 30,
-                    fontWeight: 800,
-                    color: "var(--mut)",
-                    position: "relative",
-                    top: -2,
-                  }}
-                >
-                  :
-                </div>
-                <div
-                  ref={minutesRef}
-                  className="time-wheel"
-                  onScroll={onMinuteScroll}
-                  aria-label="Minute"
-                >
-                  <div className="time-wheel-spacer" />
-                  {MINUTES.map((minute, index) => (
-                    <div
-                      key={minute}
-                      className="time-wheel-item"
-                      onClick={() => scrollTo(minutesRef.current, index)}
-                    >
-                      {String(minute).padStart(2, "0")}
-                    </div>
-                  ))}
-                  <div className="time-wheel-spacer" />
-                </div>
-              </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <label htmlFor="schedule-prompt" className="eyebrow">
+                What to send
+              </label>
+              <input
+                id="schedule-prompt"
+                type="text"
+                className="input-box"
+                style={{ fontSize: 16, fontWeight: 500, letterSpacing: "-0.01em" }}
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder="Summarize what I missed."
+              />
             </div>
-          </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span className="eyebrow">Repeat</span>
-              <span className="mono" style={{ fontSize: 10, color: "var(--mut)" }}>
-                {timezone}
-              </span>
-            </div>
-            <div className="segment">
-              {(
-                [
-                  ["daily", "Daily"],
-                  ["weekdays", "Weekdays"],
-                  ["weekly", "Weekly"],
-                ] as [RepeatMode, string][]
-              ).map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  className={`segment-btn${repeatMode === mode ? " on" : ""}`}
-                  onClick={() => setRepeatMode(mode)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {repeatMode === "weekly" && (
-              <div style={{ display: "flex", gap: 6 }}>
-                {WEEKDAYS.map((day) => {
-                  const selected = (days.length ? days : [todayWeekday()]).includes(day);
-                  return (
-                    <button
-                      key={day}
-                      type="button"
-                      className={`day-chip${selected ? " on" : ""}`}
-                      onClick={() => toggleDay(day)}
-                      aria-label={day}
-                      aria-pressed={selected}
-                    >
-                      {day.slice(0, 2).toUpperCase()}
-                    </button>
-                  );
-                })}
-              </div>
+            {error && (
+              <p style={{ margin: 0, fontSize: 13, lineHeight: 1.4, color: "var(--bad)" }}>{error}</p>
             )}
           </div>
-
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            <label htmlFor="schedule-prompt" className="eyebrow">
-              What to send
-            </label>
-            <input
-              id="schedule-prompt"
-              type="text"
-              className="input-box"
-              style={{ fontSize: 16, fontWeight: 500, letterSpacing: "-0.01em" }}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Summarize what I missed."
-            />
-          </div>
-
-          {error && (
-            <p style={{ margin: 0, fontSize: 13, lineHeight: 1.4, color: "var(--bad)" }}>{error}</p>
-          )}
         </div>
       </div>
 
       <div
+        className="new-form-footer"
         style={{
           display: "flex",
           flexDirection: "column",

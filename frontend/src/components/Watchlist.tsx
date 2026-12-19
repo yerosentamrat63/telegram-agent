@@ -94,12 +94,12 @@ export function Watchlist({ onOpenMenu }: WatchlistProps) {
         </h1>
       </div>
 
-      <div className="scroll-area no-scrollbar" style={{ padding: "14px 20px 24px 20px" }}>
+      <div className="scroll-area no-scrollbar watch-scroll">
         <p style={{ margin: "0 0 12px 0", fontSize: 13, lineHeight: 1.5, color: "var(--mut)" }}>
           Pinned chats are checked automatically when you ask “What did I miss?”.
         </p>
 
-        <form onSubmit={search} style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+        <form onSubmit={search} className="wl-search">
           <input
             type="text"
             className="input-pill"
@@ -132,7 +132,7 @@ export function Watchlist({ onOpenMenu }: WatchlistProps) {
             No chats found.
           </p>
         ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <div className="wl-list">
             {items.map((dialog) => {
               const pinned = pinnedIds.has(dialog.id);
               return (

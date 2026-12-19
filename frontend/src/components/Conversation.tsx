@@ -167,7 +167,7 @@ export function Conversation({
         </button>
       </div>
 
-      <div className="scroll-area no-scrollbar" style={{ padding: "8px 20px 24px 20px" }}>
+      <div className="scroll-area no-scrollbar conv-scroll">
         {messages.map((message, index) => {
           if (message.role === "user") {
             return (
@@ -248,15 +248,7 @@ export function Conversation({
         <div ref={endRef} />
       </div>
 
-      <form
-        onSubmit={submit}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          margin: "8px 16px calc(24px + env(safe-area-inset-bottom, 0px)) 16px",
-        }}
-      >
+      <form onSubmit={submit} className="composer">
         <label htmlFor="chat-ask" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
           Ask
         </label>

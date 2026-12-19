@@ -193,6 +193,8 @@ export function Schedules({ onOpenMenu, onOpenNew, onOpenThread }: SchedulesProp
                 justifyContent: "center",
                 gap: 8,
                 width: "100%",
+                maxWidth: 420,
+                alignSelf: "center",
                 height: 56,
                 border: 0,
                 borderRadius: 28,
@@ -210,7 +212,10 @@ export function Schedules({ onOpenMenu, onOpenNew, onOpenThread }: SchedulesProp
 
           <div
             style={{
-              margin: "0 20px calc(14px + env(safe-area-inset-bottom, 0px)) 20px",
+              width: "calc(100% - 40px)",
+              maxWidth: 560,
+              alignSelf: "center",
+              margin: "0 0 calc(14px + env(safe-area-inset-bottom, 0px)) 0",
               padding: "14px 16px",
               border: "1px dashed var(--line)",
               borderRadius: 20,
@@ -250,15 +255,7 @@ export function Schedules({ onOpenMenu, onOpenNew, onOpenThread }: SchedulesProp
           </div>
         </>
       ) : (
-        <div
-          className="scroll-area no-scrollbar"
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 12,
-            padding: "14px 20px calc(24px + env(safe-area-inset-bottom, 0px)) 20px",
-          }}
-        >
+        <div className="scroll-area no-scrollbar sched-list">
           {schedules.map((schedule) => (
             <div key={schedule.id} className="sched-card anim-rise">
               <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
